@@ -1,0 +1,364 @@
+﻿@page "/desmos"
+@using game01
+
+<div class="desmos-container">
+    <h2 class="title">Mini Desmos</h2>
+
+    <div class="main-layout">
+        <div class="control-panel">
+
+            <div class="panel-section">
+                <h3>פרמטרים של הפרבולה (ax² + bx + c)</h3>
+                <div class="input-group">
+                    <label>A:</label>
+                    <input type="number" @bind-value="a" class="form-input" />
+                </div>
+                <div class="input-group">
+                    <label>B:</label>
+                    <input type="number" @bind-value="b" class="form-input" />
+                </div>
+                <div class="input-group">
+                    <label>C:</label>
+                    <input type="number" @bind-value="c" class="form-input" />
+                </div>
+                <div class="input-group">
+                    <label>צבע גרף:</label>
+                    <input type="color" @bind-value="color" class="color-picker" />
+                </div>
+                <div class="button-group">
+                    <button @onclick="Draw" class="btn btn-draw">צייר גרף</button>
+                    <button @onclick="ClearGraph" class="btn btn-clear">נקה לוח</button>
+                </div>
+            </div>
+
+            <div class="panel-section">
+                <h3>כלי ציור עם העכבר</h3>
+                <div class="input-group">
+                    <label>בחר צורה:</label>
+                    <select @bind="option" class="form-input">
+                        <option value="circle">עיגול</option>
+                        <option value="text">טקסט</option>
+                        <option value="rectangle">מלבן</option>
+                    </select>
+                </div>
+
+                @if (option == "text")
+                {
+                    <div class="input-group dynamic-input">
+                        <label>טקסט:</label>
+                        <input type="text" @bind-value="svgText" placeholder="הכנס טקסט כאן" class="form-input" />
+                    </div>
+                }
+                else if (option == "circle")
+                {
+                    <div class="input-group dynamic-input">
+                        <label>רדיוס עיגול:</label>
+                        <input type="number" @bind-value="svgInputSize" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                }
+                else if (option == "rectangle")
+                {
+                    <div class="input-group dynamic-input">
+                        <label>גובה מלבן:</label>
+                        <input type="number" @bind-value="svgRectHeight" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                    <div class="input-group dynamic-input">
+                        <label>רוחב מלבן:</label>
+                        <input type="number" @bind-value="svgRectWidth" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                }
+            </div>
+
+            <div class="panel-section">
+                <h3>הגדרות לוח (רשת וגודל)</h3>
+                <div class="grid-2col">
+                    <div class="input-group">
+                        <label>צבע הלוח:</label>
+                        <input type="color" @bind-value="svgBgColor" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                    <div class="input-group">
+                        <label>גובה הלוח (פיקסלים):</label>
+                        <input type="number" @bind-value="height" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                    <div class="input-group">
+                        <label>רוחב הלוח (פיקסלים):</label>
+                        <input type="number" @bind-value="width" @onblur="UpdateBoard" class="form-input" />
+                    </div>
+                    <div class="input-group">
+                        <label>טווח רשת X:</label>
+                        <input type="number" @bind-value="graphSizeX" @onblur="ClearGraph" class="form-input" />
+                    </div>
+                    <div class="input-group">
+                        <label>טווח רשת Y:</label>
+                        <input type="number" @bind-value="graphSizeY" @onblur="ClearGraph" class="form-input" />
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="canvas-panel">
+            <div class="svg-wrapper" style="width: @(width)px; height: @(height)px;">
+                <svg width="@width" height="@height" style="background-color:@svgBgColor" @onmousedown="DrawWithMouse" class="graph-svg">
+                    <line x1="0" y1="50%" x2="100%" y2="50%" style="stroke:#333333; stroke-width:2" />
+                    <line x1="50%" y1="0" x2="50%" y2="100%" style="stroke:#333333; stroke-width:2" />
+                    @((MarkupString)(xAxis + yAxis + graph + mouseInput))
+                </svg>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .desmos-container {
+        font-family: system-ui, -apple-system, sans-serif;
+        max-width: 1200px;
+        margin: 20px auto;
+        padding: 20px;
+        direction: rtl; /* יישור לימין לעברית */
+    }
+
+    .title {
+        color: #333;
+        margin-bottom: 20px;
+        border-bottom: 2px solid #eee;
+        padding-bottom: 10px;
+        text-align:center
+    }
+
+    .main-layout {
+        display: flex;
+        gap: 30px;
+        flex-wrap: wrap;
+    }
+
+    .control-panel {
+        flex: 1;
+        min-width: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .panel-section {
+        background: #f9f9f9;
+        border: 1px solid #e0e0e0;
+        border-radius: 8px;
+        padding: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    }
+
+        .panel-section h3 {
+            margin-top: 0;
+            margin-bottom: 15px;
+            font-size: 1.1rem;
+            color: #444;
+        }
+
+    .input-group {
+        display: flex;
+        align-items: center;
+        margin-bottom: 12px;
+        gap: 10px;
+    }
+
+        .input-group label {
+            width: 140px;
+            font-size: 0.9rem;
+            color: #555;
+        }
+
+    .form-input {
+        flex: 1;
+        padding: 6px 10px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 0.95rem;
+    }
+
+    .color-picker {
+        border: none;
+        width: 50px;
+        height: 30px;
+        cursor: pointer;
+        background: none;
+    }
+
+    .grid-2col {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 5px;
+    }
+
+    .button-group {
+        display: flex;
+        gap: 10px;
+        margin-top: 15px;
+    }
+
+    .btn {
+        flex: 1;
+        padding: 10px;
+        border: none;
+        border-radius: 4px;
+        font-weight: bold;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+
+    .btn-draw {
+        background-color: #2ecc71;
+        color: white;
+    }
+
+        .btn-draw:hover {
+            background-color: #27ae60;
+        }
+
+    .btn-clear {
+        background-color: #e74c3c;
+        color: white;
+    }
+
+        .btn-clear:hover {
+            background-color: #c0392b;
+        }
+
+    .canvas-panel {
+        flex: 1.5;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        background: #f0f0f0;
+        padding: 20px;
+        border-radius: 8px;
+        min-height: 400px;
+    }
+
+    .svg-wrapper {
+        box-shadow: 0 4px 15px rgba(0,0,0,0.15);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+
+    .graph-svg {
+        display: block;
+        cursor: crosshair;
+    }
+
+    .dynamic-input {
+        animation: fadeIn 0.3s ease;
+    }
+
+    @@keyframes fadeIn {
+        from {
+            opacity: 0;
+            transform: translateY(-5px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    }
+</style>
+
+@code
+{
+    int width = 250;
+    int height = 550;
+
+    // How many dots will be there in the graph from 1 end to another
+    // For example 20 will be -10 to 10 and 30 will be -15 to 15
+    int graphSizeX = 20;
+    int graphSizeY = 20;
+    double dotsSize = 1;
+
+    double pixelSizeX;
+    double pixelSizeY;
+
+    double a = 0;
+    double b = 0;
+    double c = 0;
+
+    string graph = "";
+    string mouseInput = "";
+    string xAxis = "";
+    string yAxis = "";
+
+    string svgBgColor = "";
+    string color = "";
+    string svgInputColor = "";
+    int svgInputSize;
+    string svgText = "";
+    int svgRectWidth;
+    int svgRectHeight;
+    string option = "";
+
+    protected override void OnInitialized()
+    {
+        UpdateBoard();
+
+        color = "black";
+        option = "circle";
+        svgBgColor = "aqua";
+        svgText = "";
+        svgInputSize = 1;
+        svgRectHeight = 50;
+        svgRectWidth = 50;
+
+        pixelSizeX = (double)width / graphSizeX;
+        pixelSizeY = (double)height / graphSizeY;
+    }
+
+
+    void Draw()
+    {
+        double pixelShiftX = (double)graphSizeX / 2;
+        double pixelShiftY = (double)graphSizeY / 2;
+
+        Console.WriteLine("Debug:");
+        Console.WriteLine(pixelShiftX);
+        Console.WriteLine(pixelShiftY);
+        Console.WriteLine(pixelSizeX);
+        Console.WriteLine(pixelSizeY);
+
+        Parabola p = new Parabola(a, b, c);
+        Console.WriteLine($"Parabola extreme point: {p.Extreme()}");
+        Point[] arr = p.GetPoints();
+        for (int i = 0; i < arr.Length; i++)
+        {
+            graph += $@"<circle cx=""{(arr[i].GetX() + pixelShiftX) * pixelSizeX}"" cy=""{(-arr[i].GetY() + pixelShiftY) * pixelSizeY}"" fill=""{color}"" r=""{dotsSize}"" />";
+        }
+    }
+
+
+    void ClearGraph()
+    {
+        graph = "";
+        mouseInput = "";
+        UpdateBoard();
+    }
+
+    void UpdateBoard()
+    {
+        pixelSizeX = (double)width / graphSizeX;
+        pixelSizeY = (double)height / graphSizeY;
+    }
+
+
+    void DrawWithMouse(MouseEventArgs mouse)
+    {
+        int xc, yc;
+        xc = (int)mouse.OffsetX;
+        yc = (int)mouse.OffsetY;
+        if (option == "circle")
+            mouseInput += $@"<circle cx=""{xc}"" cy=""{yc}"" r=""{svgInputSize}"" fill=""{color}""></circle>";
+        else if (option == "text")
+            mouseInput += $@"<text x=""{xc}"" y=""{yc}"" fill=""{color}"">{svgText}</text>";
+        else
+            mouseInput += $@"<rect x=""{xc}"" y=""{yc}"" width=""{svgRectWidth}"" height=""{svgRectHeight}"" style=""fill:{color}; stroke - width:3; stroke: rgb(0, 0, 0)"" />";
+    }
+}

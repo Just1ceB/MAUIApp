@@ -1,0 +1,260 @@
+﻿@page "/tetris"
+@using System.Timers
+@implements IDisposable
+
+<PageTitle>Tetris</PageTitle>
+
+<div class="tetris-container">
+    <h3>Block Fall (Tetris)</h3>
+
+    <div class="game-wrapper">
+        <div class="grid">
+            @for (int row = 0; row < Rows; row++)
+            {
+                <div class="grid-row">
+                    @for (int col = 0; col < Cols; col++)
+                    {
+                        var cellColor = board[row, col];
+                        <div class="cell @(string.IsNullOrEmpty(cellColor) ? "" : "filled")"
+                             style="background-color: @(string.IsNullOrEmpty(cellColor) ? "#222" : cellColor)">
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="sidebar">
+            <div class="score-box">
+                <p>Score</p>
+                <h2>@score</h2>
+            </div>
+
+            @if (gameOver)
+            {
+                <div class="game-over">
+                    <h4>Game Over!</h4>
+                    <button class="btn btn-primary" @onclick="StartGame">Play Again</button>
+                </div>
+            }
+            else if (!gameRunning)
+            {
+                <button class="btn btn-success" @onclick="StartGame">Start Game</button>
+            }
+
+            <div class="mobile-controls">
+                <button @onclick="MoveLeft">◀</button>
+                <button @onclick="Rotate">▲</button>
+                <button @onclick="MoveRight">▶</button>
+                <button @onclick="DropPiece" class="drop-btn">▼</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const int Rows = 20;
+    private const int Cols = 10;
+    private string[,] board = new string[Rows, Cols];
+    private Timer gameTimer;
+    private int score = 0;
+    private bool gameRunning = false;
+    private bool gameOver = false;
+
+    // Current piece data
+    private int currentX, currentY;
+    private string currentPieceColor;
+    private int[,] currentPieceShape;
+
+    // Tetromino definitions (Shapes and Colors)
+    private readonly List<(int[,] Shape, string Color)> Pieces = new()
+    {
+        (new int[,] { { 1, 1, 1, 1 } }, "#00f0f0"), // I Piece (Cyan)
+        (new int[,] { { 1, 1 }, { 1, 1 } }, "#f0f000"), // O Piece (Yellow)
+        (new int[,] { { 0, 1, 0 }, { 1, 1, 1 } }, "#a000f0"), // T Piece (Purple)
+        (new int[,] { { 0, 1, 1 }, { 1, 1, 0 } }, "#00f000"), // S Piece (Green)
+        (new int[,] { { 1, 1, 0 }, { 0, 1, 1 } }, "#f00000"), // Z Piece (Red)
+        (new int[,] { { 1, 0, 0 }, { 1, 1, 1 } }, "#0000f0"), // J Piece (Blue)
+        (new int[,] { { 0, 0, 1 }, { 1, 1, 1 } }, "#f0a000")  // L Piece (Orange)
+    };
+
+    protected override void OnInitialized()
+    {
+        gameTimer = new Timer(500); // Game ticks every 500ms
+        gameTimer.Elapsed += OnGameTick;
+    }
+
+    private void StartGame()
+    {
+        ClearBoard();
+        score = 0;
+        gameOver = false;
+        gameRunning = true;
+        SpawnPiece();
+        gameTimer.Start();
+    }
+
+    private void ClearBoard()
+    {
+        for (int r = 0; r < Rows; r++)
+            for (int c = 0; c < Cols; c++)
+                board[r, c] = null;
+    }
+
+    private void SpawnPiece()
+    {
+        var random = new Random();
+        var piece = Pieces[random.Next(Pieces.Count)];
+        currentPieceShape = piece.Shape;
+        currentPieceColor = piece.Color;
+
+        currentY = 0;
+        currentX = (Cols - currentPieceShape.GetLength(1)) / 2;
+
+        if (!IsValidPosition(currentX, currentY, currentPieceShape))
+        {
+            gameOver = true;
+            gameRunning = false;
+            gameTimer.Stop();
+        }
+        else
+        {
+            DrawPiece(true);
+        }
+    }
+
+    private void OnGameTick(object sender, ElapsedEventArgs e)
+    {
+        InvokeAsync(() =>
+        {
+            if (!gameRunning) return;
+            MoveDown();
+            StateHasChanged();
+        });
+    }
+
+    private void MoveDown()
+    {
+        DrawPiece(false); // Erase current position
+        if (IsValidPosition(currentX, currentY + 1, currentPieceShape))
+        {
+            currentY++;
+            DrawPiece(true);
+        }
+        else
+        {
+            DrawPiece(true); // Lock it in place
+            ClearLines();
+            SpawnPiece();
+        }
+    }
+
+    private void MoveLeft() => TryMove(-1, 0);
+    private void MoveRight() => TryMove(1, 0);
+    private void DropPiece() => MoveDown();
+
+    private void TryMove(int dx, int dy)
+    {
+        if (!gameRunning) return;
+        DrawPiece(false);
+        if (IsValidPosition(currentX + dx, currentY + dy, currentPieceShape))
+        {
+            currentX += dx;
+            currentY += dy;
+        }
+        DrawPiece(true);
+    }
+
+    private void Rotate()
+    {
+        if (!gameRunning) return;
+        DrawPiece(false);
+
+        int r = currentPieceShape.GetLength(0);
+        int c = currentPieceShape.GetLength(1);
+        int[,] rotated = new int[c, r];
+
+        for (int i = 0; i < r; i++)
+            for (int j = 0; j < c; j++)
+                rotated[j, r - 1 - i] = currentPieceShape[i, j];
+
+        if (IsValidPosition(currentX, currentY, rotated))
+        {
+            currentPieceShape = rotated;
+        }
+        DrawPiece(true);
+    }
+
+    private bool IsValidPosition(int x, int y, int[,] shape)
+    {
+        int r = shape.GetLength(0);
+        int c = shape.GetLength(1);
+
+        for (int i = 0; i < r; i++)
+        {
+            for (int j = 0; j < c; j++)
+            {
+                if (shape[i, j] == 0) continue;
+                int newX = x + j;
+                int newY = y + i;
+
+                if (newX < 0 || newX >= Cols || newY >= Rows) return false;
+                if (newY >= 0 && board[newY, newX] != null) return false;
+            }
+        }
+        return true;
+    }
+
+    private void DrawPiece(bool draw)
+    {
+        int r = currentPieceShape.GetLength(0);
+        int c = currentPieceShape.GetLength(1);
+
+        for (int i = 0; i < r; i++)
+        {
+            for (int j = 0; j < c; j++)
+            {
+                if (currentPieceShape[i, j] != 0)
+                {
+                    int boardX = currentX + j;
+                    int boardY = currentY + i;
+                    if (boardY >= 0 && boardY < Rows && boardX >= 0 && boardX < Cols)
+                    {
+                        board[boardY, boardX] = draw ? currentPieceColor : null;
+                    }
+                }
+            }
+        }
+    }
+
+    private void ClearLines()
+    {
+        for (int r = Rows - 1; r >= 0; r--)
+        {
+            bool fullLine = true;
+            for (int c = 0; c < Cols; c++)
+            {
+                if (board[r, c] == null) { fullLine = false; break; }
+            }
+
+            if (fullLine)
+            {
+                score += 100;
+                // Shift down rows above
+                for (int moveRow = r; moveRow > 0; moveRow--)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        board[moveRow, c] = board[moveRow - 1, c];
+                    }
+                }
+                for (int c = 0; c < Cols; c++) board[0, c] = null;
+                r++; // Re-check this row index since things shifted down
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        gameTimer?.Dispose();
+    }
+}
